@@ -9,7 +9,7 @@ const base = { DATABASE_URL: 'postgresql://u:p@localhost/db', ADDRESS_HASH_SECRE
 describe('Configuration', () => {
   it('has the documented defaults', () => {
     const configuration = Configuration.from(base);
-    assert.deepEqual(configuration.allowance, { daily: 1_000, monthly: 30_000, unlimitedEmails: [], keysPerAccount: 10, newAccountsPerAddressPerDay: 3 });
+    assert.deepEqual(configuration.allowance, { daily: 1_000, monthly: 3_000, unlimitedEmails: [], keysPerAccount: 10, newAccountsPerAddressPerDay: 3 });
     assert.equal(configuration.signIn, null);
   });
 

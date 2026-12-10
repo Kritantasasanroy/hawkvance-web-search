@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The default allowance is now 1,000 credits a day and 30,000 a month (was 100 and 300).
+- The default allowance is now 1,000 credits a day and 3,000 a month (was 100 and 300).
 
 ## [0.1.0] - 2026-12-10
 

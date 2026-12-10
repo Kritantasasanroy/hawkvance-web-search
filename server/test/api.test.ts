@@ -47,7 +47,7 @@ describe('signing in', () => {
     const body = account.json() as { user: { email: string; unlimited: boolean; admin: boolean }; allowance: { daily: number; monthly: number; remaining: number }; keys: unknown[]; history: unknown[] };
     assert.deepEqual(body.user, { email: 'asha@example.com', unlimited: false, admin: false });
     assert.equal(body.allowance.daily, 1_000);
-    assert.equal(body.allowance.monthly, 30_000);
+    assert.equal(body.allowance.monthly, 3_000);
     assert.equal(body.allowance.remaining, 1_000);
     assert.deepEqual(body.keys, []);
     assert.equal(body.history.length, 30);
@@ -222,9 +222,9 @@ describe('credits', () => {
 
   it('holds a month to the monthly allowance', async () => {
     const { Accounts } = await import('../src/accounts/accounts.js');
-    const ledger = new Accounts(harness.database, { daily: 1_000, monthly: 30_000, unlimitedEmails: [], keysPerAccount: 10, newAccountsPerAddressPerDay: 3 }, 'test-secret-of-sixteen-chars');
+    const ledger = new Accounts(harness.database, { daily: 1_000, monthly: 3_000, unlimitedEmails: [], keysPerAccount: 10, newAccountsPerAddressPerDay: 3 }, 'test-secret-of-sixteen-chars');
     const account = await ledger.signedIn({ subject: 'monthly', email: 'ida@example.com' }, '203.0.113.20', new Date('2026-12-01T10:00:00Z'));
-    for (let day = 1; day <= 30; day += 1) {
+    for (let day = 1; day <= 3; day += 1) {
       await ledger.spend(account.id, 1_000, new Date(Date.UTC(2026, 11, day, 10)));
     }
     await assert.rejects(ledger.spend(account.id, 1, new Date('2026-12-31T10:00:00Z')), /month/);
@@ -306,7 +306,7 @@ describe('abuse limits', () => {
 describe('health and meta', () => {
   it('tells the console the limits without a sign-in', async () => {
     const meta = await call('GET', '/v1/meta');
-    assert.deepEqual(meta.json(), { signIn: true, allowance: { daily: 1000, monthly: 30000 }, keysPerAccount: 10, requestsPerMinute: 60, contact: null });
+    assert.deepEqual(meta.json(), { signIn: true, allowance: { daily: 1000, monthly: 3000 }, keysPerAccount: 10, requestsPerMinute: 60, contact: null });
   });
 
   it('answers', async () => {
