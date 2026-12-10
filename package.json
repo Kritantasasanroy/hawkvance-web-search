@@ -5,12 +5,19 @@
   "description": "An open-source web search API for LLMs and AI agents, built on SearXNG.",
   "license": "MIT",
   "packageManager": "pnpm@9.15.4",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "pnpm --parallel --filter ./server --filter ./web dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "keys:create": "pnpm --filter ./server keys:create"
+  },
+  "pnpm": {
+    "overrides": {
+      "@esbuild-kit/core-utils>esbuild": "^0.25.12"
+    }
   }
 }
