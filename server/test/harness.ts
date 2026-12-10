@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../src/app.js';
 import { Configuration } from '../src/config.js';
 import { Database } from '../src/db/client.js';
@@ -9,6 +9,8 @@ import { IdentityVerifier } from '../src/identity/identity-verifier.js';
 import type { PageReader } from '../src/search/page-reader.js';
 import { SearxngClient } from '../src/search/searxng.js';
 
+type SigningKey = Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
+
 export const issuer = 'https://identity.test/pool';
 export const audience = 'web-search-test';
 
@@ -16,7 +18,7 @@ export const audience = 'web-search-test';
 /// verified for real, offline.
 export class TestIdentity {
   private constructor(
-    private readonly privateKey: KeyLike,
+    private readonly privateKey: SigningKey,
     readonly verifier: IdentityVerifier,
   ) {}
 
@@ -29,7 +31,7 @@ export class TestIdentity {
   token(
     sub: string,
     email: string,
-    options: { emailVerified?: boolean | string; audience?: string; issuer?: string; tokenUse?: string; key?: KeyLike } = {},
+    options: { emailVerified?: boolean | string; audience?: string; issuer?: string; tokenUse?: string; key?: SigningKey } = {},
   ): Promise<string> {
     return new SignJWT({ email, email_verified: options.emailVerified ?? true, token_use: options.tokenUse ?? 'id' })
       .setProtectedHeader({ alg: 'RS256', kid: 'test' })
