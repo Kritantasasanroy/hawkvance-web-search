@@ -1,6 +1,6 @@
 # The API server. Build from the repository root:
 #   docker build -f server/Dockerfile -t web-search-server .
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /repo
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -11,7 +11,7 @@ COPY server server
 RUN pnpm --filter ./server build \
  && pnpm --filter ./server deploy --prod /out
 
-FROM node:22-alpine
+FROM node:25-alpine
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000
