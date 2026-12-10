@@ -21,7 +21,7 @@ ENV VITE_COGNITO_REGION=$VITE_COGNITO_REGION \
     VITE_REPOSITORY_URL=$VITE_REPOSITORY_URL
 RUN pnpm --filter ./web build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.29-alpine
 ENV API_UPSTREAM=http://server:3000 \
     COGNITO_REGION=us-east-1
 COPY web/nginx.conf.template /etc/nginx/templates/default.conf.template
