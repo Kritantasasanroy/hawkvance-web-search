@@ -30,8 +30,8 @@ pages are off, and keys are made with `create-key`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `DAILY_CREDITS` | `100` | Credits per account per UTC day. |
-| `MONTHLY_CREDITS` | `300` | Credits per account per UTC month. |
+| `DAILY_CREDITS` | `1000` | Credits per account per UTC day. |
+| `MONTHLY_CREDITS` | `30000` | Credits per account per UTC month. |
 | `UNLIMITED_EMAILS` | none | Comma-separated. Accounts with these verified emails have no credit limit. |
 | `ADMIN_EMAILS` | none | Comma-separated. These verified emails see the Admin tab and its routes. |
 | `MAX_KEYS_PER_ACCOUNT` | `10` | Active keys an account may hold. |

@@ -16,7 +16,7 @@ export type Meta = {
   contact: string | null;
 };
 
-const defaults: Meta = { signIn: true, allowance: { daily: 100, monthly: 300 }, keysPerAccount: 10, requestsPerMinute: 60, contact: null };
+const defaults: Meta = { signIn: true, allowance: { daily: 1000, monthly: 30000 }, keysPerAccount: 10, requestsPerMinute: 60, contact: null };
 let loaded: Promise<Meta> | null = null;
 
 export function useMeta(): Meta {

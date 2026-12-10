@@ -89,7 +89,7 @@ characters.
 What the key's account has used and has left. Free.
 
 ```json
-{ "allowance": { "unlimited": false, "daily": 100, "monthly": 300, "usedToday": 12, "usedThisMonth": 80, "remaining": 88 } }
+{ "allowance": { "unlimited": false, "daily": 1000, "monthly": 30000, "usedToday": 12, "usedThisMonth": 80, "remaining": 988 } }
 ```
 
 ## GET /v1/meta
@@ -97,7 +97,7 @@ What the key's account has used and has left. Free.
 The server's limits, without a key; the console reads it.
 
 ```json
-{ "signIn": true, "allowance": { "daily": 100, "monthly": 300 }, "keysPerAccount": 10, "requestsPerMinute": 60, "contact": null }
+{ "signIn": true, "allowance": { "daily": 1000, "monthly": 30000 }, "keysPerAccount": 10, "requestsPerMinute": 60, "contact": null }
 ```
 
 ## Credits
@@ -117,7 +117,7 @@ midnight UTC and months on the 1st.
 Every error has the same shape:
 
 ```json
-{ "error": { "code": "credit_limit", "message": "You have used your 100 credits for today. They come back at midnight UTC." } }
+{ "error": { "code": "credit_limit", "message": "You have used your 1000 credits for today. They come back at midnight UTC." } }
 ```
 
 | Status | Code | Meaning |

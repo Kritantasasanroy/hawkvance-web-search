@@ -30,8 +30,8 @@ const environmentSchema = z
 
     ADMIN_EMAILS: list,
     UNLIMITED_EMAILS: list,
-    DAILY_CREDITS: whole(100, 1),
-    MONTHLY_CREDITS: whole(300, 1),
+    DAILY_CREDITS: whole(1_000, 1),
+    MONTHLY_CREDITS: whole(30_000, 1),
     MAX_KEYS_PER_ACCOUNT: whole(10, 1),
     NEW_ACCOUNTS_PER_ADDRESS_PER_DAY: whole(3, 1),
     REQUESTS_PER_MINUTE: whole(60, 1),

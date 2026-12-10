@@ -46,9 +46,9 @@ describe('signing in', () => {
     assert.equal(account.statusCode, 200);
     const body = account.json() as { user: { email: string; unlimited: boolean; admin: boolean }; allowance: { daily: number; monthly: number; remaining: number }; keys: unknown[]; history: unknown[] };
     assert.deepEqual(body.user, { email: 'asha@example.com', unlimited: false, admin: false });
-    assert.equal(body.allowance.daily, 100);
-    assert.equal(body.allowance.monthly, 300);
-    assert.equal(body.allowance.remaining, 100);
+    assert.equal(body.allowance.daily, 1_000);
+    assert.equal(body.allowance.monthly, 30_000);
+    assert.equal(body.allowance.remaining, 1_000);
     assert.deepEqual(body.keys, []);
     assert.equal(body.history.length, 30);
   });
@@ -136,8 +136,8 @@ describe('POST /v1/search', () => {
     assert.deepEqual(body.results.map((result) => result.url), ['https://www.rust-lang.org/', 'https://doc.rust-lang.org/book/']);
     assert.deepEqual(body.results.map((result) => result.score), [1, 0.5]);
     assert.ok(body.results.every((result) => result.raw_content === undefined));
-    assert.deepEqual(body.usage, { credits: 1, remaining: 99 });
-    assert.equal(response.headers['x-credits-remaining'], '99');
+    assert.deepEqual(body.usage, { credits: 1, remaining: 999 });
+    assert.equal(response.headers['x-credits-remaining'], '999');
     assert.equal(response.headers['cache-control'], 'no-store');
     const asked = harness.searxng.asked[0];
     assert.equal(asked?.searchParams.get('q'), 'rust book');
@@ -193,7 +193,7 @@ describe('credits', () => {
   it('stops a day at the daily allowance, before the search runs', async () => {
     const { headers } = await signIn('person-10', 'hal@example.com');
     const key = await makeKey(headers);
-    await spendToday('hal@example.com', 99);
+    await spendToday('hal@example.com', 999);
 
     const advanced = await call('POST', '/v1/search', { 'x-api-key': key }, { query: 'a', include_raw_content: true });
     assert.equal(advanced.statusCode, 429);
@@ -208,7 +208,7 @@ describe('credits', () => {
   it('gives an unlimited email no limits, and only that exact address', async () => {
     const { headers, account } = await signIn('owner', 'Owner@Example.com');
     assert.equal((account.json() as { user: { unlimited: boolean } }).user.unlimited, true);
-    await spendToday('owner@example.com', 5_000);
+    await spendToday('owner@example.com', 50_000);
     const searched = await call('POST', '/v1/account/search', headers, { query: 'still going' });
     assert.equal(searched.statusCode, 200);
     assert.equal((searched.json() as { usage: { remaining: number | null } }).usage.remaining, null);
@@ -222,19 +222,19 @@ describe('credits', () => {
 
   it('holds a month to the monthly allowance', async () => {
     const { Accounts } = await import('../src/accounts/accounts.js');
-    const ledger = new Accounts(harness.database, { daily: 100, monthly: 300, unlimitedEmails: [], keysPerAccount: 10, newAccountsPerAddressPerDay: 3 }, 'test-secret-of-sixteen-chars');
-    const account = await ledger.signedIn({ subject: 'monthly', email: 'ida@example.com' }, '203.0.113.20', new Date('2026-11-02T10:00:00Z'));
-    for (const date of ['2026-11-02', '2026-11-03', '2026-11-04']) {
-      await ledger.spend(account.id, 100, new Date(`${date}T10:00:00Z`));
+    const ledger = new Accounts(harness.database, { daily: 1_000, monthly: 30_000, unlimitedEmails: [], keysPerAccount: 10, newAccountsPerAddressPerDay: 3 }, 'test-secret-of-sixteen-chars');
+    const account = await ledger.signedIn({ subject: 'monthly', email: 'ida@example.com' }, '203.0.113.20', new Date('2026-12-01T10:00:00Z'));
+    for (let day = 1; day <= 30; day += 1) {
+      await ledger.spend(account.id, 1_000, new Date(Date.UTC(2026, 11, day, 10)));
     }
-    await assert.rejects(ledger.spend(account.id, 1, new Date('2026-11-05T10:00:00Z')), /month/);
-    assert.equal((await ledger.spend(account.id, 1, new Date('2026-12-01T10:00:00Z'))).remaining, 99);
+    await assert.rejects(ledger.spend(account.id, 1, new Date('2026-12-31T10:00:00Z')), /month/);
+    assert.equal((await ledger.spend(account.id, 1, new Date('2027-01-01T10:00:00Z'))).remaining, 999);
   });
 
   it('cannot be overspent by requests arriving together', async () => {
     const { headers } = await signIn('person-11', 'jo@example.com');
     const key = await makeKey(headers);
-    await spendToday('jo@example.com', 95);
+    await spendToday('jo@example.com', 995);
     const answers = await Promise.all(Array.from({ length: 12 }, () => call('POST', '/v1/search', { 'x-api-key': key }, { query: 'x' })));
     assert.equal(answers.filter((answer) => answer.statusCode === 200).length, 5);
     assert.equal(answers.filter((answer) => answer.statusCode === 429).length, 7);
@@ -306,7 +306,7 @@ describe('abuse limits', () => {
 describe('health and meta', () => {
   it('tells the console the limits without a sign-in', async () => {
     const meta = await call('GET', '/v1/meta');
-    assert.deepEqual(meta.json(), { signIn: true, allowance: { daily: 100, monthly: 300 }, keysPerAccount: 10, requestsPerMinute: 60, contact: null });
+    assert.deepEqual(meta.json(), { signIn: true, allowance: { daily: 1000, monthly: 30000 }, keysPerAccount: 10, requestsPerMinute: 60, contact: null });
   });
 
   it('answers', async () => {

@@ -58,7 +58,7 @@ curl -s https://websearchtool.hawkvance.in/v1/search \
 - **Made for LLMs.** A ready-made tool schema and handler for function calling (OpenAI-style,
   Anthropic tool use, LangChain, LlamaIndex and others). See [docs/api.md](docs/api.md#using-it-as-a-tool-for-an-llm).
 - **API keys and credits.** People register, make up to ten keys, and share a daily and monthly
-  allowance (100 and 300 credits by default). Chosen addresses can be unlimited.
+  allowance (1,000 a day and 30,000 a month by default). Chosen addresses can be unlimited.
 - **Web console.** Usage with a 30-day chart, key management (shown once, renamed, revoked), a
   playground for search and extract, the API reference, and an admin view to suspend accounts.
 - **Built against abuse.** Per-key rate limits, credits taken atomically before the work, a cap on
