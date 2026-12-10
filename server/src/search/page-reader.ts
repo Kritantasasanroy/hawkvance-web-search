@@ -3,6 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import zlib from 'node:zlib';
+import { extractText, getDocumentProxy } from 'unpdf';
 
 /// A page that could not be read, said in words a caller can show.
 export class PageUnreadable extends Error {
@@ -119,49 +120,89 @@ export const NetworkGuard = {
 };
 
 const largestPage = 3 * 1024 * 1024;
+// PDFs are bigger for the same text, and papers and reports are what people most often read.
+const largestPdf = 10 * 1024 * 1024;
 const longestText = 60_000;
+// Less readable text than this is a page that needs JavaScript to show anything.
+const shortestText = 120;
+
+type Fetched = { status: number; location: string | null; contentType: string; body: Buffer; cookies: ReadonlyArray<string> };
+
 
 /// Reads public web pages as text, for /v1/extract and for searches that ask for page contents.
 export class PageReader {
   constructor(
     private readonly timeoutMs = 10_000,
-    private readonly redirects = 3,
+    private readonly redirects = 5,
     private readonly userAgent = 'HawkVanceWebSearch/0.1 (+https://github.com/Kritantasasanroy/hawkvance-web-search)',
   ) {}
 
   async read(raw: string): Promise<ReadPage> {
     let url = NetworkGuard.check(raw);
+    // Cookies a site sets while redirecting, sent back on the next hop to the same host: without
+    // them, sites that check for a cookie before showing the page redirect in a loop.
+    const jar = new Map<string, Map<string, string>>();
     for (let hop = 0; hop <= this.redirects; hop += 1) {
-      const response = await this.get(url);
+      const host = url.hostname;
+      const response = await this.get(url, [...(jar.get(host) ?? new Map<string, string>())].map(([name, value]) => `${name}=${value}`));
+      for (const cookie of response.cookies) {
+        const pair = /^([^=;\s]+)=([^;]*)/.exec(cookie);
+        if (pair?.[1] !== undefined) {
+          jar.set(host, (jar.get(host) ?? new Map<string, string>()).set(pair[1], pair[2] ?? ''));
+        }
+      }
       if (response.status >= 300 && response.status < 400 && response.location !== null) {
         // Every hop is checked again: a public page may redirect to a private address.
         url = NetworkGuard.check(new URL(response.location, url).toString());
         continue;
       }
+      if (response.status === 401 || response.status === 403 || response.status === 429 || response.status === 451) {
+        throw new PageUnreadable(`The site does not let automated readers see this page (status ${response.status}).`);
+      }
       if (response.status >= 400) {
         throw new PageUnreadable(`The page answered with status ${response.status}.`);
       }
-      const type = response.contentType.toLowerCase();
-      const text = response.body.toString('utf8');
-      if (type.includes('text/html') || type.includes('application/xhtml')) {
-        return { url: url.toString(), ...PageText.fromHtml(text) };
-      }
-      if (type.startsWith('text/') || type.includes('json') || type.includes('xml')) {
-        return { url: url.toString(), title: '', content: PageText.tidy(text).slice(0, longestText) };
-      }
-      throw new PageUnreadable('That page is not text or HTML.');
+      return PageReader.readable(url.toString(), await PageReader.parse(response));
     }
     throw new PageUnreadable('The page redirected too many times.');
   }
 
-  private get(url: URL): Promise<{ status: number; location: string | null; contentType: string; body: Buffer }> {
+  private static async parse(response: Fetched): Promise<{ title: string; content: string; html: boolean }> {
+    const type = response.contentType.toLowerCase();
+    if (type.includes('application/pdf') || response.body.subarray(0, 5).toString('latin1') === '%PDF-') {
+      return { ...(await PageText.fromPdf(response.body)), html: false };
+    }
+    const text = PageText.decodeBody(response.body, response.contentType);
+    if (type.includes('text/html') || type.includes('application/xhtml') || (type === '' && /^\s*<(!doctype html|html)/i.test(text))) {
+      return { ...PageText.fromHtml(text), html: true };
+    }
+    if (type.startsWith('text/') || type.includes('json') || type.includes('xml')) {
+      return { title: '', content: PageText.tidy(text).slice(0, longestText), html: false };
+    }
+    throw new PageUnreadable('That page is not text, HTML or a PDF.');
+  }
+
+  /// A page is only a success when it holds what the person asked for: not a bot check, a sign-in
+  /// wall or an empty shell that needs JavaScript.
+  private static readable(url: string, page: { title: string; content: string; html: boolean }): ReadPage {
+    const blocker = PageText.blocker(page.title, page.content);
+    if (blocker !== null) {
+      throw new PageUnreadable(blocker);
+    }
+    if (page.html && page.content.length < shortestText) {
+      throw new PageUnreadable('The page has almost no text without JavaScript, so it cannot be read.');
+    }
+    return { url, title: page.title, content: page.content };
+  }
+
+  private get(url: URL, cookies: ReadonlyArray<string> = []): Promise<Fetched> {
     return new Promise((resolveRead, rejectRead) => {
       // The socket timeout below only catches silence; this catches a page that trickles in.
       const deadline = setTimeout(() => {
         request.destroy();
         reject(new PageUnreadable('The page took too long to answer.'));
       }, this.timeoutMs);
-      const resolve = (value: { status: number; location: string | null; contentType: string; body: Buffer }) => {
+      const resolve = (value: Fetched) => {
         clearTimeout(deadline);
         resolveRead(value);
       };
@@ -181,14 +222,18 @@ export class PageReader {
             accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
             'accept-encoding': 'gzip, deflate, br',
             'accept-language': 'en;q=0.9,*;q=0.5',
+            ...(cookies.length > 0 ? { cookie: cookies.join('; ') } : {}),
           },
         },
         (response) => {
           const status = response.statusCode ?? 0;
           const location = typeof response.headers.location === 'string' ? response.headers.location : null;
+          const setCookies = response.headers['set-cookie'] ?? [];
+          const contentType = String(response.headers['content-type'] ?? '');
+          const limit = contentType.toLowerCase().includes('application/pdf') ? largestPdf : largestPage;
           if (status >= 300 && status < 400) {
             response.resume();
-            resolve({ status, location, contentType: '', body: Buffer.alloc(0) });
+            resolve({ status, location, contentType: '', body: Buffer.alloc(0), cookies: setCookies });
             return;
           }
           const encoding = String(response.headers['content-encoding'] ?? '').toLowerCase();
@@ -204,7 +249,7 @@ export class PageReader {
           let size = 0;
           stream.on('data', (chunk: Buffer) => {
             size += chunk.length;
-            if (size > largestPage) {
+            if (size > limit) {
               request.destroy();
               reject(new PageUnreadable('The page is too large to read.'));
               return;
@@ -212,7 +257,7 @@ export class PageReader {
             chunks.push(chunk);
           });
           stream.on('end', () =>
-            resolve({ status, location, contentType: String(response.headers['content-type'] ?? ''), body: Buffer.concat(chunks) }),
+            resolve({ status, location, contentType, body: Buffer.concat(chunks), cookies: setCookies }),
           );
           stream.on('error', () => reject(new PageUnreadable('The page could not be read.')));
         },
@@ -278,6 +323,60 @@ export const PageText = {
       .replace(/<\/?(p|div|section|article|main|li|ul|ol|h[1-6]|tr|table|blockquote|pre|figure|figcaption|dd|dt)\b[^>]*>/gi, '\n')
       .replace(/<[^>]+>/g, ' ');
     return { title: title.slice(0, 300), content: PageText.tidy(PageText.decode(text)).slice(0, longestText) };
+  },
+
+  /// The body as text in the character set the page declares, in its Content-Type or a <meta> tag,
+  /// so pages in Shift_JIS, GBK, EUC-KR or windows-1251 come out readable. UTF-8 otherwise.
+  decodeBody(body: Buffer, contentType: string): string {
+    const declared =
+      /charset=["']?([\w.:-]+)/i.exec(contentType)?.[1] ??
+      /<meta[^>]+charset=["']?([\w.:-]+)/i.exec(body.subarray(0, 4096).toString('latin1'))?.[1] ??
+      'utf-8';
+    try {
+      return new TextDecoder(declared.toLowerCase()).decode(body);
+    } catch {
+      return body.toString('utf8');
+    }
+  },
+
+  async fromPdf(body: Buffer): Promise<{ title: string; content: string }> {
+    try {
+      const document = await getDocumentProxy(new Uint8Array(body), { verbosity: 0 });
+      const metadata = await document.getMetadata().catch(() => null);
+      const info = (metadata?.info ?? {}) as { Title?: unknown };
+      const { text } = await extractText(document, { mergePages: true });
+      await document.cleanup();
+      const content = PageText.tidy(text).slice(0, longestText);
+      if (content.length === 0) {
+        throw new PageUnreadable('The PDF has no text layer; it is probably a scan.');
+      }
+      return { title: typeof info.Title === 'string' ? info.Title.trim().slice(0, 300) : '', content };
+    } catch (cause) {
+      if (cause instanceof PageUnreadable) {
+        throw cause;
+      }
+      throw new PageUnreadable('The PDF could not be read.');
+    }
+  },
+
+  /// Why the page is not the page asked for, or null when it is. Only short pages are judged, so an
+  /// article that mentions a captcha is still read.
+  blocker(title: string, content: string): string | null {
+    if (content.length > 1_500) {
+      return null;
+    }
+    const seen = `${title}\n${content}`;
+    if (
+      /just a moment|checking (if the site connection is secure|your browser)|verify(ing)? (you are|that you are) (a )?human|are you a robot|attention required|please wait while|pardon our interruption|enable javascript and cookies|captcha|ddos protection|request unsuccessful|access denied|unusual traffic/i.test(
+        seen,
+      )
+    ) {
+      return 'The site showed a bot check instead of the page.';
+    }
+    if (/^(log ?in|sign ?in)\b|\b(log ?in|sign ?in) (•|\||-|–|to|with)\b/i.test(title) || /^log in to (see|continue|view)/im.test(content)) {
+      return 'The site shows this page only to people who sign in.';
+    }
+    return null;
   },
 
   decode(text: string): string {

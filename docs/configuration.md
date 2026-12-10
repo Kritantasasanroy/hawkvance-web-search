@@ -10,6 +10,7 @@ value stops it with a message naming the variable. An empty value counts as unse
 | `DATABASE_URL` | required | PostgreSQL connection string. PostgreSQL 13 or newer. |
 | `ADDRESS_HASH_SECRET` | required | At least 16 characters. Keys the hash of the network address an account was opened from, so the address cannot be recovered. |
 | `SEARXNG_URL` | `http://localhost:8888` | The private SearXNG instance. |
+| `SEARXNG_CONTACT_URL` | this repository | Given to SearXNG (Docker Compose): a page or `mailto:` where search engines can reach you. Wikipedia and Wikidata need one. |
 | `HOST`, `PORT` | `0.0.0.0`, `3000` | Where the server listens. |
 | `TRUSTED_PROXY_HOPS` | `0` | Proxies in front of the server (nginx, a load balancer, a CDN). Set it exactly, or every caller will look like the proxy, or callers can fake their address. |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Keys and tokens are redacted from logs. |

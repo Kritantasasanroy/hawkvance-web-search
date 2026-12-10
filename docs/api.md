@@ -61,6 +61,13 @@ Searches the web. `GET /v1/search?q=…` works too, with the same fields as quer
 - `raw_content` appears only for advanced searches or `include_raw_content`; it is `null` for a
   page that could not be read.
 - `usage.remaining` is `null` for an unlimited account.
+- `published_date` is the date the search engines report for the page, and `null` when they
+  report none, which is common outside news searches.
+- An empty `results` list means the engines answered and found nothing; it is charged. When the
+  engines do not answer at all, the server asks once more and then returns `502 search_failed`,
+  which is refunded.
+- `language` steers the engines, but they decide what to return; for regional results, also put
+  the place in the query ("tax slabs India").
 
 ## POST /v1/extract
 
@@ -82,7 +89,12 @@ addresses.
 
 Only `http` and `https` on ports 80 and 443 are read; private, local and reserved addresses are
 refused. Each page may be at most 3 MB and take at most 10 seconds; text is cut at 60,000
-characters.
+characters. PDFs are read from their text layer (scanned PDFs without one fail), and pages in
+any character set the page declares (Shift_JIS, GBK, windows-1251, …) come back as UTF-8.
+
+A page is listed in `failed_results`, with the reason, rather than returned as text, when the site
+refuses automated readers (401, 403, 429 or 451), shows a bot check or a sign-in wall, or has
+almost no text without JavaScript. Some large sites always do this.
 
 ## GET /v1/usage
 

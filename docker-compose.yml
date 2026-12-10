@@ -23,6 +23,7 @@ services:
     restart: unless-stopped
     environment:
       SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}
+      SEARXNG_CONTACT_URL: ${SEARXNG_CONTACT_URL:-https://github.com/Kritantasasanroy/hawkvance-web-search}
 
   server:
     build:

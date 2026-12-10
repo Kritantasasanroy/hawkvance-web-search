@@ -5,6 +5,9 @@ use_default_settings: true
 general:
   instance_name: "Web Search API"
   enable_metrics: false
+  # Wikipedia, Wikidata and OpenStreetMap refuse to load without a way to reach the operator.
+  # Set by SEARXNG_CONTACT_URL (see .env.example).
+  contact_url: false
 
 search:
   safe_search: 1
@@ -26,3 +29,14 @@ server:
 outgoing:
   request_timeout: 4.0
   max_request_timeout: 8.0
+
+# SearXNG's default set searches the general web with DuckDuckGo alone, so one engine throttling
+# the server turns every search into an empty answer. These are switched on beside it. Google and
+# Qwant tend to refuse datacenter addresses; switch them on here if yours is not one.
+engines:
+  - name: brave
+    disabled: false
+  - name: bing
+    disabled: false
+  - name: yahoo
+    disabled: false

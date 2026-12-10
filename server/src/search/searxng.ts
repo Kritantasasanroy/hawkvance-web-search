@@ -42,6 +42,8 @@ type SearxngPayload = {
     score?: number;
     img_src?: string;
   }>;
+  /// Engines that failed this search, with why: a timeout, a captcha, a refusal.
+  unresponsive_engines?: ReadonlyArray<readonly [string, string]>;
 };
 
 /// SearXNG's JSON API (https://docs.searxng.org/dev/search_api.html). The instance should be
@@ -66,22 +68,7 @@ export class SearxngClient {
     if (options.categories !== null) {
       url.searchParams.set('categories', options.categories);
     }
-    let response: Response;
-    try {
-      response = await this.fetcher(url, {
-        headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-    } catch (cause) {
-      throw new SearchUnavailable(cause instanceof Error ? cause.message : 'unreachable');
-    }
-    if (!response.ok) {
-      throw new SearchUnavailable(`status ${response.status}`);
-    }
-    const payload = (await response.json().catch(() => null)) as SearxngPayload | null;
-    if (payload === null) {
-      throw new SearchUnavailable('not JSON');
-    }
+    const payload = await this.payload(url);
     const seen = new Set<string>();
     return (payload.results ?? [])
       .filter((result): result is typeof result & { url: string } => typeof result.url === 'string' && /^https?:\/\//.test(result.url))
@@ -105,5 +92,37 @@ export class SearxngClient {
         score: typeof result.score === 'number' && Number.isFinite(result.score) ? result.score : 0,
         imageUrl: typeof result.img_src === 'string' && /^https:\/\//.test(result.img_src) ? result.img_src : null,
       }));
+  }
+
+  /// SearXNG answers 200 with no results both when nothing matched and when its engines failed.
+  /// The second is an outage, not an answer: it is tried once more, then reported as unavailable,
+  /// so the caller is not charged and can tell it from "nothing found".
+  private async payload(url: URL, attempts = 2): Promise<SearxngPayload> {
+    for (let attempt = 1; ; attempt += 1) {
+      let response: Response;
+      try {
+        response = await this.fetcher(url, {
+          headers: { accept: 'application/json' },
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+      } catch (cause) {
+        throw new SearchUnavailable(cause instanceof Error ? cause.message : 'unreachable');
+      }
+      if (!response.ok) {
+        throw new SearchUnavailable(`status ${response.status}`);
+      }
+      const payload = (await response.json().catch(() => null)) as SearxngPayload | null;
+      if (payload === null) {
+        throw new SearchUnavailable('not JSON');
+      }
+      const failed = payload.unresponsive_engines ?? [];
+      if ((payload.results ?? []).length > 0 || failed.length === 0) {
+        return payload;
+      }
+      if (attempt >= attempts) {
+        throw new SearchUnavailable(`every engine failed: ${failed.map(([engine, reason]) => `${engine} (${reason})`).join(', ')}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
   }
 }

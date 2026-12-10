@@ -98,4 +98,33 @@ describe('PageText', () => {
     // Out-of-range code points become a space rather than throwing; unknown names stay as written.
     assert.equal(PageText.decode('[&#0;][&#xFFFFFFF;][&#65;][&unknown;]'), '[ ][ ][A][&unknown;]');
   });
+
+  it('reads a page in the character set it declares', () => {
+    const japanese = Buffer.from([0x93, 0xfa, 0x96, 0x7b, 0x8c, 0xea]);
+    assert.equal(PageText.decodeBody(japanese, 'text/html; charset=Shift_JIS'), '日本語');
+    const meta = Buffer.concat([Buffer.from('<html><head><meta charset="shift_jis"></head><body>'), japanese]);
+    assert.ok(PageText.decodeBody(meta, 'text/html').endsWith('日本語'));
+    assert.equal(PageText.decodeBody(Buffer.from('café'), 'text/html; charset=made-up'), 'café');
+  });
+
+  it('names bot checks and sign-in walls instead of returning them as the page', () => {
+    assert.match(PageText.blocker('Just a moment...', 'Checking your browser before accessing') ?? '', /bot check/);
+    assert.match(PageText.blocker('PubMed', 'Please wait while we verify you are human.') ?? '', /bot check/);
+    assert.match(PageText.blocker('Login • Instagram', 'Log in to see photos and videos from friends.') ?? '', /sign in/);
+    assert.equal(PageText.blocker('How captchas work', 'A long article about captcha design. '.repeat(60)), null);
+    assert.equal(PageText.blocker('Rust', 'A language empowering everyone to build reliable software.'), null);
+  });
+
+  // The PDF reader needs Node 22, which the server's image runs; older Node skips it.
+  it.skipIf(Number(process.versions.node.split('.')[0]) < 22)('reads the text of a PDF', async () => {
+    const pdf = Buffer.from(
+      '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+        '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n' +
+        '4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 60 Td (Hello from a PDF) Tj ET\nendstream endobj\n' +
+        '5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF',
+      'latin1',
+    );
+    assert.equal((await PageText.fromPdf(pdf)).content, 'Hello from a PDF');
+    await assert.rejects(PageText.fromPdf(Buffer.from('%PDF-1.4 not really')), PageUnreadable);
+  });
 });

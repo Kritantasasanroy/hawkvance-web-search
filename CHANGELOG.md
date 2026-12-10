@@ -9,6 +9,17 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - The default allowance is now 1,000 credits a day and 3,000 a month (was 100 and 300).
+- A search where every engine failed is asked once more, then returns `502 search_failed` and is
+  refunded, instead of an empty list that was charged.
+- Pages behind a bot check, a sign-in wall or a 401/403/429/451, and pages with almost no text
+  without JavaScript, are reported as failures instead of returned as content.
+- Brave, Bing and Yahoo are on in the bundled SearXNG settings beside DuckDuckGo, and
+  `SEARXNG_CONTACT_URL` sets the contact Wikipedia and Wikidata require.
+
+### Added
+
+- Extract reads PDFs (from their text layer) and decodes pages in the character set they declare.
+- Redirects keep the cookies a site sets, so sites that set a cookie and redirect no longer loop.
 
 ## [0.1.0] - 2026-12-10
 

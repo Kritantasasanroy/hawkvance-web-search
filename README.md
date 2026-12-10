@@ -157,6 +157,12 @@ pnpm test                            # server tests need TEST_DATABASE_URL
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full set-up and the conventions.
 
+## Built by
+
+[Kritanta Sasan Roy](https://www.linkedin.com/in/kritantasasanroy/), founder of
+[HawkVance AI](https://hawkvance.in). GitHub: [@Kritantasasanroy](https://github.com/Kritantasasanroy).
+Write to kritanta@hawkvance.in. Also from HawkVance: [Squiggly](https://squiggly.hawkvance.in).
+
 ## Contributing
 
 Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our
