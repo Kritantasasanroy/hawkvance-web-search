@@ -1,5 +1,5 @@
 import rateLimit from '@fastify/rate-limit';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { Accounts } from './accounts/accounts.js';
 import { ApiKeys } from './accounts/api-keys.js';
 import type { Configuration } from './config.js';
@@ -28,10 +28,10 @@ export async function buildApp(configuration: Configuration, database: Database,
             level: environment.LOG_LEVEL,
             // The path only: a GET search carries the query in the query string, and queries are
             // never kept, in the database or in the logs. Headers (keys, tokens) are not logged.
-            serializers: { req: (request: { method: string; url: string }) => ({ method: request.method, path: request.url.split('?')[0] }) },
+            serializers: { req: (request: FastifyRequest) => ({ method: request.method, url: request.url.split('?')[0] ?? '' }) },
           },
     // Behind a load balancer or a proxy, the caller's own address is this many hops back.
-    trustProxy: environment.TRUSTED_PROXY_HOPS === 0 ? false : environment.TRUSTED_PROXY_HOPS,
+    trustProxy: environment.TRUSTED_PROXY_HOPS === 0 ? false : (_address: string, hop: number) => hop < environment.TRUSTED_PROXY_HOPS,
     bodyLimit: 16_384,
   });
 
