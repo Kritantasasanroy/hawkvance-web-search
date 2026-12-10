@@ -1,0 +1,69 @@
+# The whole stack on one machine: `cp .env.example .env`, fill it in, then `docker compose up -d`.
+# The console is on http://localhost:8080 and the API under http://localhost:8080/v1.
+name: web-search
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: websearch
+      POSTGRES_USER: websearch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U websearch -d websearch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  searxng:
+    build: ./searxng
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://websearch:${POSTGRES_PASSWORD}@postgres:5432/websearch
+      SEARXNG_URL: http://searxng:8080
+      ADDRESS_HASH_SECRET: ${ADDRESS_HASH_SECRET:?set ADDRESS_HASH_SECRET in .env}
+      # nginx in front: the caller's address is one hop back.
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      UNLIMITED_EMAILS: ${UNLIMITED_EMAILS:-}
+      DAILY_CREDITS: ${DAILY_CREDITS:-100}
+      MONTHLY_CREDITS: ${MONTHLY_CREDITS:-300}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      args:
+        VITE_COGNITO_REGION: ${COGNITO_REGION:-us-east-1}
+        VITE_COGNITO_CLIENT_ID: ${OIDC_AUDIENCE:-}
+        VITE_SITE_NAME: ${SITE_NAME:-HawkVance Web Search}
+        VITE_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      COGNITO_REGION: ${COGNITO_REGION:-us-east-1}
+    ports:
+      - "${PORT:-8080}:80"
+
+volumes:
+  postgres:

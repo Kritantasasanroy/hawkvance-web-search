@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, it } from 'vitest';
+import { NetworkGuard, PageReader, PageText, PageUnreadable } from '../src/search/page-reader.js';
+
+describe('NetworkGuard', () => {
+  it('refuses private, local and reserved addresses, odd ports, credentials and other schemes', () => {
+    for (const address of [
+      'http://127.0.0.1/',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://169.254.170.2/v2/credentials',
+      'http://10.0.4.12/',
+      'http://172.20.0.1/',
+      'http://192.168.1.1/',
+      'http://100.64.0.1/',
+      'http://0.0.0.0/',
+      'http://[::1]/',
+      'http://[::ffff:10.0.0.1]/',
+      'http://[fd00::1]/',
+      'http://[fe80::1]/',
+      'http://localhost/',
+      'http://printer.local/',
+      'http://api.internal/',
+      'https://example.com:8443/',
+      'https://user:pass@example.com/',
+      'file:///etc/passwd',
+      'gopher://example.com/',
+      'not a url',
+    ]) {
+      assert.throws(() => NetworkGuard.check(address), PageUnreadable, address);
+    }
+    assert.equal(NetworkGuard.check('https://example.com/a?b=1').hostname, 'example.com');
+    assert.equal(NetworkGuard.check('http://example.com:80/').hostname, 'example.com');
+  });
+
+  it('judges an IPv4 address written as IPv6 as the IPv4 address it is', () => {
+    assert.equal(NetworkGuard.isForbidden('::ffff:127.0.0.1'), true);
+    assert.equal(NetworkGuard.isForbidden('::ffff:93.184.215.14'), false);
+    assert.equal(NetworkGuard.isForbidden('93.184.215.14'), false);
+    assert.equal(NetworkGuard.isForbidden('2606:4700::1111'), false);
+    assert.equal(NetworkGuard.isForbidden('nonsense'), true);
+  });
+
+  it('refuses a public name that resolves to a private address, when connecting', async () => {
+    // localtest.me is a public DNS name that resolves to 127.0.0.1.
+    await assert.rejects(new PageReader(3_000).read('http://localtest.me/'), PageUnreadable);
+  });
+});
+
+describe('PageReader against a local server', () => {
+  let server: Server;
+  let port: number;
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end('<title>Local</title><p>secret</p>');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterAll(() => {
+    server.close();
+  });
+
+  it('never reaches it, by address or on its port', async () => {
+    await assert.rejects(new PageReader().read(`http://127.0.0.1:${port}/`), PageUnreadable);
+    await assert.rejects(new PageReader().read('http://127.0.0.1/'), PageUnreadable);
+  });
+});
+
+describe('PageText', () => {
+  it('keeps the article and drops scripts, navigation and footers', () => {
+    const filler = 'Real words about the subject. '.repeat(30);
+    const html = `<html><head><title>Bail &amp; you</title><script>steal()</script></head><body>
+      <nav>Home | About</nav><article><h1>Bail</h1><p>${filler}</p><p>Section 480 &#8212; BNSS &#x20B9;</p></article>
+      <footer>Copyright</footer></body></html>`;
+    const page = PageText.fromHtml(html);
+    assert.equal(page.title, 'Bail & you');
+    assert.ok(page.content.startsWith('Bail\n'));
+    assert.ok(page.content.includes('Section 480 — BNSS ₹'));
+    for (const absent of ['steal', 'Home | About', 'Copyright']) {
+      assert.ok(!page.content.includes(absent), absent);
+    }
+  });
+
+  it('decodes numeric entities safely', () => {
+    // Out-of-range code points become a space rather than throwing; unknown names stay as written.
+    assert.equal(PageText.decode('[&#0;][&#xFFFFFFF;][&#65;][&unknown;]'), '[ ][ ][A][&unknown;]');
+  });
+});

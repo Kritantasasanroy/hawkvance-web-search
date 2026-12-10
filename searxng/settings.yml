@@ -1,0 +1,28 @@
+# SearXNG for the web search API. It is private: only the API server talks to it, over the
+# Docker network, and it never needs to be published on a port.
+use_default_settings: true
+
+general:
+  instance_name: "Web Search API"
+  enable_metrics: false
+
+search:
+  safe_search: 1
+  autocomplete: ""
+  # The API reads JSON; nobody browses this instance.
+  formats:
+    - json
+
+server:
+  # Overridden by the SEARXNG_SECRET environment variable; set it to a long random string.
+  secret_key: "set-SEARXNG_SECRET"
+  # The API applies its own limits per key; SearXNG's limiter would see every request as coming
+  # from the API server and throttle all of them together.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 8.0
