@@ -86,6 +86,14 @@ describe('PageText', () => {
     }
   });
 
+  it('leaves no pieces of nested comments or scripts behind', () => {
+    const page = PageText.fromHtml('<p>Before</p><!<!-- x -->-- hidden --><scr<script>x</script>ipt>alert(1)</script><p>After</p>');
+    // What is left is text: no tag or comment marker survives to be rebuilt by a later reader.
+    assert.ok(!/[<>]|<!--|-->/.test(page.content), page.content);
+    assert.ok(!page.content.includes('hidden') && !page.content.includes(' x '), page.content);
+    assert.ok(page.content.includes('Before') && page.content.includes('After'));
+  });
+
   it('decodes numeric entities safely', () => {
     // Out-of-range code points become a space rather than throwing; unknown names stay as written.
     assert.equal(PageText.decode('[&#0;][&#xFFFFFFF;][&#65;][&unknown;]'), '[ ][ ][A][&unknown;]');
