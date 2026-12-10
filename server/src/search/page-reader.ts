@@ -257,9 +257,18 @@ const entities: Readonly<Record<string, string>> = {
 export const PageText = {
   fromHtml(html: string): { title: string; content: string } {
     const title = PageText.decode(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '').replace(/\s+/g, ' ').trim();
-    let body = html
-      .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<(script|style|noscript|svg|template|iframe|canvas|form|nav|header|footer|aside)\b[\s\S]*?<\/\1>/gi, ' ');
+    // Repeated until nothing changes, so removing one comment or block cannot leave the pieces
+    // of another behind ("<!<!-- -->-- …").
+    let body = html;
+    for (let pass = 0; pass < 5; pass += 1) {
+      const cleaner = body
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<(script|style|noscript|svg|template|iframe|canvas|form|nav|header|footer|aside)\b[\s\S]*?<\/\1>/gi, ' ');
+      if (cleaner === body) {
+        break;
+      }
+      body = cleaner;
+    }
     const main = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(body)?.[2];
     if (main !== undefined && main.replace(/<[^>]+>/g, '').trim().length > 400) {
       body = main;
