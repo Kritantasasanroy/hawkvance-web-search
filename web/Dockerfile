@@ -1,7 +1,7 @@
 # The web console, served by nginx, which also passes /v1 to the API server. Build from the
 # repository root:
 #   docker build -f web/Dockerfile -t web-search-web .
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /repo
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
